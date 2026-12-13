@@ -72,8 +72,11 @@ if (shotCount < 3 || shotCount > 4) {
   throw new Error(`Expected 3 or 4 screenshots, found ${shotCount}.`);
 }
 
+// The hand-in folder itself may already exist under another owner (the
+// grader pre-creates it world-writable), so only ensure it is there and
+// leave its own permissions untouched: retuning a folder we do not own
+// is refused. Everything created inside it below is ours to set modes on.
 mkdirSync(outputDir, { recursive: true });
-chmodSync(outputDir, 0o755);
 copyTree(join(repoRoot, 'game'), join(outputDir, 'game'));
 copyTree(join(repoRoot, 'screenshots'), join(outputDir, 'screenshots'));
 
