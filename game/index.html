@@ -7,9 +7,13 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<main id="stage">
-  <canvas id="board" width="1280" height="720" aria-label="Emberfall Tactics battlefield"></canvas>
-  <p id="hint">Mouse or WASD/arrows move the cursor · Enter/click select · Tab next unit · E end turn · H help · M mute</p>
+<main class="stage">
+  <canvas id="board" width="1280" height="720"
+          aria-label="Emberfall Tactics battlefield: a 12 by 9 tactics grid"></canvas>
+  <p class="controls">
+    Click or WASD/arrows + Enter to give orders · Tab next guard ·
+    E end turn · Esc cancel/undo move · H help · M mute
+  </p>
 </main>
 <script type="module" src="src/main.js"></script>
 </body>

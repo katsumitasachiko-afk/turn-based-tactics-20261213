@@ -1,51 +1,91 @@
-// Synthesised sound: steel, fire, bells. No audio files.
+// Sound with no sound files: every effect is a short WebAudio
+// oscillator or filtered noise burst, built on first use so the
+// browser's autoplay rules are satisfied by the player's first click.
 
 import { S } from './battle-state.js';
 
-let ctx = null;
-function audio() {
-  if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
-  if (ctx.state === 'suspended') ctx.resume();
-  return ctx;
+let context = null;
+
+function ensureContext() {
+  if (!context) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    context = new AC();
+  }
+  if (context.state === 'suspended') context.resume();
+  return context;
 }
 
-function tone(freq, dur, type = 'sine', gain = .12, slideTo = null) {
+// One pitched blip, optionally sliding to another pitch.
+function blip(freq, seconds, { type = 'sine', gain = 0.12, slideTo = null, delay = 0 } = {}) {
   if (S.muted) return;
   try {
-    const a = audio(), t = a.currentTime;
-    const osc = a.createOscillator(), g = a.createGain();
-    osc.type = type; osc.frequency.setValueAtTime(freq, t);
-    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
-    g.gain.setValueAtTime(gain, t);
-    g.gain.exponentialRampToValueAtTime(.0001, t + dur);
-    osc.connect(g).connect(a.destination);
-    osc.start(t); osc.stop(t + dur);
-  } catch { /* sound is decoration */ }
+    const ac = ensureContext();
+    if (!ac) return;
+    const start = ac.currentTime + delay;
+    const osc = ac.createOscillator();
+    const amp = ac.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, start);
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, start + seconds);
+    amp.gain.setValueAtTime(gain, start);
+    amp.gain.exponentialRampToValueAtTime(0.0001, start + seconds);
+    osc.connect(amp).connect(ac.destination);
+    osc.start(start);
+    osc.stop(start + seconds);
+  } catch {
+    // Audio is decoration; never let it break a turn.
+  }
 }
 
-function noise(dur, gain = .1, freq = 900) {
+// A burst of decaying white noise through a band-pass filter: steel,
+// whooshes and fire, depending on the centre frequency.
+function burst(seconds, { gain = 0.1, freq = 900 } = {}) {
   if (S.muted) return;
   try {
-    const a = audio(), t = a.currentTime;
-    const buf = a.createBuffer(1, a.sampleRate * dur, a.sampleRate);
-    const data = buf.getChannelData(0);
-    for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
-    const src = a.createBufferSource(); src.buffer = buf;
-    const filter = a.createBiquadFilter(); filter.type = 'bandpass'; filter.frequency.value = freq;
-    const g = a.createGain(); g.gain.value = gain;
-    src.connect(filter).connect(g).connect(a.destination);
-    src.start(t);
-  } catch { /* sound is decoration */ }
+    const ac = ensureContext();
+    if (!ac) return;
+    const frames = Math.floor(ac.sampleRate * seconds);
+    const buffer = ac.createBuffer(1, frames, ac.sampleRate);
+    const samples = buffer.getChannelData(0);
+    for (let i = 0; i < frames; i++) {
+      samples[i] = (Math.random() * 2 - 1) * (1 - i / frames);
+    }
+    const source = ac.createBufferSource();
+    source.buffer = buffer;
+    const filter = ac.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = freq;
+    const amp = ac.createGain();
+    amp.gain.value = gain;
+    source.connect(filter).connect(amp).connect(ac.destination);
+    source.start();
+  } catch {
+    // See blip().
+  }
 }
 
 export const sfx = {
-  select: () => tone(660, .08, 'triangle', .06),
-  move: () => noise(.12, .05, 500),
-  hit: () => { noise(.16, .16, 1400); tone(180, .14, 'square', .07, 90); },
-  crit: () => { noise(.25, .2, 2000); tone(880, .3, 'sawtooth', .08, 220); },
-  miss: () => noise(.14, .06, 2600),
-  heal: () => { tone(523, .22, 'sine', .09); setTimeout(() => tone(784, .3, 'sine', .09), 110); },
-  death: () => tone(220, .5, 'triangle', .12, 55),
-  bell: () => { tone(392, 1.4, 'sine', .14); tone(587, 1.1, 'sine', .07); tone(1175, .7, 'sine', .04); },
-  turn: () => tone(440, .16, 'triangle', .08),
+  select: () => blip(660, 0.08, { type: 'triangle', gain: 0.06 }),
+  move: () => burst(0.12, { gain: 0.05, freq: 500 }),
+  hit: () => {
+    burst(0.16, { gain: 0.16, freq: 1400 });
+    blip(180, 0.14, { type: 'square', gain: 0.07, slideTo: 90 });
+  },
+  crit: () => {
+    burst(0.25, { gain: 0.2, freq: 2000 });
+    blip(880, 0.3, { type: 'sawtooth', gain: 0.08, slideTo: 220 });
+  },
+  miss: () => burst(0.14, { gain: 0.06, freq: 2600 }),
+  heal: () => {
+    blip(523, 0.22, { gain: 0.09 });
+    blip(784, 0.3, { gain: 0.09, delay: 0.11 });
+  },
+  death: () => blip(220, 0.5, { type: 'triangle', gain: 0.12, slideTo: 55 }),
+  bell: () => {
+    blip(392, 1.4, { gain: 0.14 });
+    blip(587, 1.1, { gain: 0.07 });
+    blip(1175, 0.7, { gain: 0.04 });
+  },
+  turn: () => blip(440, 0.16, { type: 'triangle', gain: 0.08 }),
 };

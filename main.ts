@@ -1,65 +1,91 @@
-// Emberfall Tactics hand-in: copy game/ + screenshots/ to the output
-// directory and write dossier.json with the kit's buildDossier.
+// Hand-in script for Emberfall Tactics.
+//
+// Copies the playable game/ tree and the screenshots/ tree into the output
+// directory (MAKEFUN_OUTPUT_DIR, default /output), then asks the kit's
+// buildDossier to describe that output in dossier.json. Node standard
+// library only; the repository is located from this file's own URL so the
+// script works from any working directory.
 
-import { chmodSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from 'node:fs';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-game.ts';
 
-const root = dirname(fileURLToPath(import.meta.url));
-const output = resolve(process.env.MAKEFUN_OUTPUT_DIR || '/output');
+const repoRoot = dirname(fileURLToPath(import.meta.url));
+const outputDir = resolve(process.env.MAKEFUN_OUTPUT_DIR || '/output');
 
-function futureRealPath(path: string): string {
+// Resolve symlinks for the deepest existing ancestor, then re-attach the
+// not-yet-created tail, so containment checks see the real destination.
+function canonical(path: string): string {
   try {
     return realpathSync(path);
   } catch {
-    return join(futureRealPath(dirname(path)), basename(path));
+    return join(canonical(dirname(path)), basename(path));
   }
 }
 
-const actualOutput = futureRealPath(output);
-for (const source of ['game', 'screenshots']) {
-  const protectedPath = realpathSync(join(root, source));
-  if (actualOutput === protectedPath || actualOutput.startsWith(protectedPath + sep)) {
-    throw new Error('Output must be outside game/ and screenshots/.');
+const realOutput = canonical(outputDir);
+if (realOutput === realpathSync(repoRoot)) {
+  throw new Error('Refusing to write the hand-in over the repository root.');
+}
+for (const shipped of ['game', 'screenshots']) {
+  const source = realpathSync(join(repoRoot, shipped));
+  if (realOutput === source || realOutput.startsWith(source + sep)) {
+    throw new Error(`Output directory must not live inside ${shipped}/.`);
   }
 }
-if (actualOutput === realpathSync(root)) throw new Error('Output cannot be the repository root.');
 
+const SAFE_NAME = /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/;
+
+// Recursive copy with fixed permissions: directories 0755, files 0644,
+// entries visited in sorted order so two runs produce identical trees.
 function copyTree(from: string, to: string): void {
-  mkdirSync(to, { recursive: true, mode: 0o755 });
+  mkdirSync(to, { recursive: true });
   chmodSync(to, 0o755);
   for (const name of readdirSync(from).sort()) {
+    if (!SAFE_NAME.test(name)) throw new Error(`Unsafe file name: ${name}`);
     const source = join(from, name);
     const target = join(to, name);
-    const stat = lstatSync(source);
-    if (!/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(name)) throw new Error(`Invalid output name: ${name}`);
-    if (stat.isDirectory()) {
+    const info = lstatSync(source);
+    if (info.isDirectory()) {
       copyTree(source, target);
-    } else if (stat.isFile()) {
-      writeFileSync(target, readFileSync(source), { mode: 0o644 });
+    } else if (info.isFile()) {
+      writeFileSync(target, readFileSync(source));
       chmodSync(target, 0o644);
     } else {
-      throw new Error('Only regular files and directories may be shipped.');
+      throw new Error(`Only plain files and folders ship; found ${source}`);
     }
   }
 }
 
-const shots = readdirSync(join(root, 'screenshots')).filter((name) => /\.(jpg|jpeg|png)$/i.test(name));
-if (shots.length < 3 || shots.length > 4) throw new Error('Expected three or four screenshots.');
+const shotCount = readdirSync(join(repoRoot, 'screenshots'))
+  .filter((name) => /\.(?:jpe?g|png)$/i.test(name)).length;
+if (shotCount < 3 || shotCount > 4) {
+  throw new Error(`Expected 3 or 4 screenshots, found ${shotCount}.`);
+}
 
-mkdirSync(output, { recursive: true, mode: 0o755 });
-copyTree(join(root, 'game'), join(output, 'game'));
-copyTree(join(root, 'screenshots'), join(output, 'screenshots'));
+mkdirSync(outputDir, { recursive: true });
+chmodSync(outputDir, 0o755);
+copyTree(join(repoRoot, 'game'), join(outputDir, 'game'));
+copyTree(join(repoRoot, 'screenshots'), join(outputDir, 'screenshots'));
 
-const dossier = buildDossier(output, {
+const dossier = buildDossier(outputDir, {
   text_max_bytes: 163840,
   screenshots: { max: 4, max_bytes: 262144 },
   game_max_files: 993,
   game_max_bytes: 50331648,
   game_path_max_bytes: 1000,
 });
-if (dossier.length > 1572864) throw new Error('Dossier exceeds 1.5 MiB.');
-writeFileSync(join(output, 'dossier.json'), dossier, { mode: 0o644 });
-chmodSync(join(output, 'dossier.json'), 0o644);
-console.log('Emberfall Tactics handed in: game/, screenshots/, dossier.json');
+if (dossier.length > 1572864) throw new Error('dossier.json exceeds 1.5 MiB.');
+writeFileSync(join(outputDir, 'dossier.json'), dossier);
+chmodSync(join(outputDir, 'dossier.json'), 0o644);
+
+console.log(`Emberfall Tactics: game/, screenshots/ and dossier.json written to ${outputDir}`);
