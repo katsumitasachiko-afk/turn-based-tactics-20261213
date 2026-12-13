@@ -1,0 +1,15 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: #14100e; }
+body {
+  min-height: 100vh; display: flex; align-items: center; justify-content: center;
+  font-family: Georgia, 'Times New Roman', serif; color: #e8dcc4;
+  background: radial-gradient(1200px 700px at 50% 30%, #2b2018 0%, #14100e 70%);
+}
+#stage { text-align: center; padding: 10px; }
+#board {
+  width: min(1280px, 98vw); height: auto; display: block; margin: 0 auto;
+  border: 3px solid #8a6a3b; border-radius: 10px; background: #1d1712;
+  box-shadow: 0 24px 70px rgba(0,0,0,.65), 0 0 0 6px #241a12;
+  cursor: pointer;
+}
+#hint { margin: 10px 0 0; font-size: 14px; letter-spacing: .04em; color: #b8a888; }
